@@ -1,0 +1,72 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Dog robot simulator</title><style>
+:root{--bg:#fff;--fg:#1f1f1c;--mu:#6b6a63;--cd:#f4f3ee;--bd:#d9d7cd;--ac:#534AB7;--bad:#A32D2D;--ok:#3B6D11;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1c1a;--fg:#ecebe4;--mu:#a3a198;--cd:#2a2a27;--bd:#444441;--ac:#AFA9EC;--bad:#F09595;--ok:#97C459}}
+:root[data-theme="dark"]{--bg:#1c1c1a;--fg:#ecebe4;--mu:#a3a198;--cd:#2a2a27;--bd:#444441;--ac:#AFA9EC;--bad:#F09595;--ok:#97C459}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif;max-width:760px;margin:auto}
+h1{font-size:20px;font-weight:500;margin:0 0 4px}p{color:var(--mu);margin:0 0 12px;font-size:13px}
+canvas{width:100%;background:var(--cd);border:1px solid var(--bd);border-radius:12px}
+.c{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 16px;margin:12px 0}
+label{font-size:13px;color:var(--mu);display:block}input[type=range]{width:100%}
+button{background:var(--ac);color:var(--bg);border:0;border-radius:8px;padding:8px 16px;font-size:14px;cursor:pointer}
+.o{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0}
+.k{background:var(--cd);border:1px solid var(--bd);border-radius:8px;padding:8px;font-size:13px}.k b{display:block;font-size:17px;font-weight:500}
+.t{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:6px;font-size:12px;font-family:ui-monospace,monospace}
+.t div{background:var(--cd);border:1px solid var(--bd);border-radius:6px;padding:4px 6px}.t span{color:var(--mu)}
+.bad{color:var(--bad)}.ok{color:var(--ok)}
+</style></head><body>
+<h1>Dog robot gait simulator</h1>
+<p>Side view, trot gait. Raspberry Pi 4 → PCA9685 (16 ch) → 15 MG995 servos. Neutral standing pose = 90° on every servo.</p>
+<canvas id="cv" width="680" height="330"></canvas>
+<div class="c" id="ctl"></div>
+<button id="bt">Switch to stand</button>
+<div class="o">
+<div class="k">Worst servo torque<b id="tq">0</b>limit 10 kg·cm (MG995)</div>
+<div class="k">Servo current (est.)<b id="cu">0</b>buck limit 12 A</div>
+<div class="k">Angle limits<b id="lm">OK</b>0–180° per servo</div>
+</div>
+<p>PCA9685 channels: 0–2 front-left, 3–5 front-right, 6–8 rear-left, 9–11 rear-right (abduction, hip, knee), 12 tail, 13–14 head. Pulse = 500 + angle/180 × 2000 µs.</p>
+<div class="t" id="tb"></div>
+<script>
+const $=i=>document.getElementById(i),L1=10,L2=10,R=180/Math.PI;
+const cfg=[['h','Body height (cm)',10,18,1,15],['sl','Step length (cm)',0,16,1,8],['sh','Step height (cm)',1,8,.5,4],['f','Gait speed (Hz)',.3,2.5,.1,1],['m','Robot mass (kg)',.5,4,.1,1.5]];
+$('ctl').innerHTML=cfg.map(c=>`<div><label>${c[1]}: <span id="v${c[0]}">${c[5]}</span></label><input type="range" id="${c[0]}" min="${c[2]}" max="${c[3]}" step="${c[4]}" value="${c[5]}"></div>`).join('');
+cfg.forEach(c=>$(c[0]).oninput=e=>$('v'+c[0]).textContent=e.target.value);
+const nm=['Front-left','Front-right','Rear-left','Rear-right'],lab=[];
+nm.forEach(n=>['abd','hip','knee'].forEach(j=>lab.push(n+' '+j)));lab.push('Tail','Head pan','Head tilt');
+$('tb').innerHTML=lab.map((l,i)=>`<div id="s${i}"><span>ch${i} ${l}</span><br><b></b></div>`).join('');
+let walk=true,ph=0,gx=0,last=0,t=0;
+$('bt').onclick=()=>{walk=!walk;$('bt').textContent=walk?'Switch to stand':'Switch to walk'};
+function ik(x,y){let d=x*x+y*y,mx=L1+L2-.01;if(d>mx*mx){const s=mx/Math.sqrt(d);x*=s;y*=s;d=mx*mx}
+let c=Math.max(-1,Math.min(1,(d-L1*L1-L2*L2)/(2*L1*L2)));const q2=Math.acos(c);
+return[Math.atan2(x,y)-Math.atan2(L2*Math.sin(q2),L1+L2*Math.cos(q2)),q2]}
+function foot(p,sl,sh,H){p=(p%1+1)%1;if(p<.5)return[sl/2-sl*p/.5,H,1];const u=(p-.5)/.5;return[-sl/2+sl*u,H-sh*Math.sin(Math.PI*u),0]}
+const cv=$('cv'),g=cv.getContext('2d'),S=11,off=[0,.5,.5,0],hx=[10,10,-10,-10];
+function frame(ts){const dt=Math.min(.05,(ts-last)/1000||0);last=ts;t+=dt;
+const sl=walk?+$('sl').value:0,sh=walk?+$('sh').value:0,H=+$('h').value,f=+$('f').value,m=+$('m').value;
+if(walk){ph+=dt*f;gx+=2*sl*f*dt}
+const[n1,n2]=ik(0,H).map(v=>v*R),a=[],P=[];let T=0,I=.45+.15*3,lim=0;
+for(let i=0;i<4;i++){const[x,y,st]=foot(ph+off[i],sl,sh,H),[q1,q2]=ik(x,y),kx=L1*Math.sin(q1),ky=L1*Math.cos(q1);
+const ld=m/(walk?2:4),ht=st?ld*Math.abs(x):0,kt=st?ld*Math.abs(x-kx):0,w=Math.max(ht,kt);T=Math.max(T,w);
+I+=.1+2*Math.min(2.5,.2+.08*ht)+0*kt;I+=Math.min(2.5,.2+.08*kt)-Math.min(2.5,.2+.08*ht);
+a.push(90,90+q1*R-n1,90+q2*R-n2);P.push({kx,ky,x,y,i})}
+a.push(90+25*Math.sin(t*4),90+20*Math.sin(t*.8),90+8*Math.sin(t*1.3));
+a.forEach((v,i)=>{const b=$('s'+i).lastChild,bad=v<0||v>180;if(bad)lim++;b.className=bad?'bad':'';b.textContent=v.toFixed(0)+'° / '+Math.round(500+v/180*2000)+'µs'});
+$('tq').textContent=T.toFixed(1)+' kg·cm';$('tq').className=T>10?'bad':'ok';
+$('cu').textContent=I.toFixed(1)+' A';$('cu').className=I>12?'bad':'ok';
+$('lm').textContent=lim?lim+' over':'OK';$('lm').className=lim?'bad':'ok';
+const cs=getComputedStyle(document.documentElement),fg=cs.getPropertyValue('--fg'),ac=cs.getPropertyValue('--ac'),mu=cs.getPropertyValue('--mu');
+g.clearRect(0,0,680,330);const hy=118,gy=hy+H*S;
+g.strokeStyle=mu;g.lineWidth=1;g.beginPath();g.moveTo(0,gy);g.lineTo(680,gy);g.stroke();
+for(let k=-1;k<13;k++){const x=((k*60-gx*S)%720+720)%720-20;g.beginPath();g.moveTo(x,gy);g.lineTo(x-8,gy+8);g.stroke()}
+const drawLeg=p=>{const X=340+hx[p.i]*S,s=p.i%2?1:.45;g.globalAlpha=s;g.strokeStyle=ac;g.lineWidth=6;g.lineCap='round';g.lineJoin='round';
+g.beginPath();g.moveTo(X,hy);g.lineTo(X+p.kx*S,hy+p.ky*S);g.lineTo(X+p.x*S,hy+p.y*S);g.stroke();
+g.fillStyle=fg;g.beginPath();g.arc(X+p.x*S,hy+p.y*S,5,0,7);g.fill();g.globalAlpha=1};
+P.filter(p=>p.i%2==0).forEach(drawLeg);
+g.fillStyle=ac;g.globalAlpha=1;g.beginPath();g.roundRect(340-13*S,hy-34,26*S,44,10);g.fill();
+P.filter(p=>p.i%2==1).forEach(drawLeg);
+const hp=(a[13]-90)*.5,ht=(a[14]-90);g.fillStyle=fg;g.beginPath();g.roundRect(340+13*S+hp,hy-48+ht,34,26,6);g.fill();
+g.strokeStyle=fg;g.lineWidth=4;g.beginPath();g.moveTo(340-13*S,hy-26);g.lineTo(340-13*S-30*Math.cos((a[12]-90)/R),hy-26-30*Math.sin((a[12]-90)/R)-10);g.stroke();
+requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script></body></html>

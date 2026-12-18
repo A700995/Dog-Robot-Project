@@ -1,0 +1,65 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Dog robot full schematic</title><style>
+:root{--bg:#fff;--fg:#1f1f1c;--mu:#6b6a63;--wr:#888780;--pf:#EEEDFE;--ps:#534AB7;--gf:#F1EFE8;--gs:#5F5E5A;--of:#FAECE7;--os:#993C1D;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1c1c1a;--fg:#ecebe4;--mu:#a3a198;--pf:#26215C;--ps:#AFA9EC;--gf:#2C2C2A;--gs:#B4B2A9;--of:#4A1B0C;--os:#F0997B}}
+:root[data-theme="dark"]{--bg:#1c1c1a;--fg:#ecebe4;--mu:#a3a198;--pf:#26215C;--ps:#AFA9EC;--gf:#2C2C2A;--gs:#B4B2A9;--of:#4A1B0C;--os:#F0997B}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0 auto;padding:16px;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif;max-width:760px}
+h1{font-size:20px;font-weight:500;margin:0 0 4px}h2{font-size:16px;font-weight:500;margin:24px 0 6px}p{color:var(--mu);font-size:13px;margin:0 0 8px}
+.sc{overflow-x:auto}svg{width:100%;min-width:640px;display:block}
+text{dominant-baseline:central;font-family:system-ui,sans-serif;fill:var(--fg)}
+.b{stroke-width:.8}.p{fill:var(--pf);stroke:var(--ps)}.g{fill:var(--gf);stroke:var(--gs)}.o{fill:var(--of);stroke:var(--os)}
+.t{font-size:13px;font-weight:500}.s{font-size:12px}.hh{font-weight:500}.n{font-size:11px;fill:var(--mu)}
+.w{stroke:var(--wr);stroke-width:1.5}
+</style></head><body>
+<h1>Dog robot: full schematic</h1>
+<p>Net-label style: a wire name shows which pins are joined, and the same name on any sheet means the same net. All GND pins are common. Print to PDF for your report.</p>
+<h2>Sheet 1: Raspberry Pi 4 signals</h2><div class="sc" id="s1"></div>
+<p>* Through the 4-channel level shifter (5 V side to the sensor or LED, 3.3 V side to the Pi). TXD+1k means a 1 kΩ resistor in series. Nano connects with a USB cable (data + 5 V). 3.3 V (P1, P17) also feeds PIR, OLED and MPU6050 VCC. Some OLED boards label CLK/MOSI as SCL/SDA.</p>
+<h2>Sheet 2: PCA9685 and servos</h2><div class="sc" id="s2"></div>
+<p>Each servo connector: red to V+ (VSERVO), brown or black to GND, orange or yellow to its CH pin. Neutral standing pose is 90° on every servo.</p>
+<h2>Sheet 3: Power and battery monitor</h2><div class="sc" id="s3"></div>
+<p>Set the 12 A buck to 6.0 V and the XL6009 to 5.1 V with a multimeter before connecting anything. If the XL6009 cannot go below its input voltage, it is boost-only: do not connect it to the Pi. Divider: 12.6 V becomes about 2.2 V at A0.</p>
+<script>
+const W=680,BW=140;
+function sheet(id,title,hc,hw,L,R){const hx=(W-hw)/2;let o='';
+const side=(M,left)=>{let y=40;M.forEach(m=>{const n=m.p.length,h=22*n+26,x=left?10:W-10-BW;
+o+=`<rect class="b ${m.c||'g'}" x="${x}" y="${y}" width="${BW}" height="${h}" rx="8"/><text class="t" x="${x+8}" y="${y+14}">${m.t}</text>`;
+m.p.forEach((p,i)=>{const py=y+36+22*i,a=left?x+BW:x,b=left?hx:hx+hw;
+o+=`<line class="w" x1="${a}" y1="${py}" x2="${b}" y2="${py}"/><text class="n" x="${(a+b)/2}" y="${py-6}" text-anchor="middle">${p[2]}</text><text class="s" x="${left?x+BW-8:x+8}" y="${py}" text-anchor="${left?'end':'start'}">${p[0]}</text><text class="s hh" x="${left?hx+8:hx+hw-8}" y="${py}" text-anchor="${left?'start':'end'}">${p[1]}</text>`});
+y+=h+8});return y};
+const H=Math.max(side(L,1),side(R,0));
+document.getElementById(id).innerHTML=`<svg viewBox="0 0 ${W} ${H+4}"><rect class="b ${hc}" x="${hx}" y="28" width="${hw}" height="${H-30}" rx="10"/><text class="t" x="${W/2}" y="46" text-anchor="middle">${title}</text>${o}</svg>`}
+sheet('s1','Raspberry Pi 4B','p',200,[
+{t:'PCA9685+MPU6050',p:[['VCC','P1 · 3V3','V3V3'],['SDA','P3 · GPIO2','SDA'],['SCL','P5 · GPIO3','SCL']]},
+{t:'PIR ×3',p:[['OUT1','P11 · GPIO17','PIR1'],['OUT2','P13 · GPIO27','PIR2'],['OUT3','P15 · GPIO22','PIR3']]},
+{t:'HC-SR04 ×2 *',p:[['TRIG1','P29 · GPIO5','TRIG1'],['ECHO1','P31 · GPIO6','ECHO1*'],['TRIG2','P33 · GPIO13','TRIG2'],['ECHO2','P35 · GPIO19','ECHO2*']]},
+{t:'Button + 4 DIP',p:[['BTN','P40 · GPIO21','BTN'],['DIP1','P32 · GPIO12','DIP1'],['DIP2','P36 · GPIO16','DIP2'],['DIP3','P37 · GPIO26','DIP3'],['DIP4','P38 · GPIO20','DIP4']]}],[
+{t:'SSD1331 OLED',p:[['CLK','P23 · GPIO11','SCLK'],['MOSI','P19 · GPIO10','MOSI'],['CS','P24 · GPIO8','CS'],['DC','P22 · GPIO25','DC'],['RES','P18 · GPIO24','RES']]},
+{t:'DFPlayer Pro',p:[['RX','P8 · GPIO14','TXD+1k'],['TX','P10 · GPIO15','RXD']]},
+{t:'WS2812B ×4 *',p:[['DIN','P12 · GPIO18','LED_DIN*']]},
+{t:'5.1 V rail',c:'o',p:[['5.1 V','P2 · 5V','V5'],['GND','P6 · GND','GND']]},
+{t:'Arduino Nano',c:'p',p:[['USB','USB-A port','USB cable']]}]);
+sheet('s2','PCA9685','p',200,[
+{t:'Raspberry Pi',c:'p',p:[['P1 3V3','VCC','V3V3'],['P3 SDA','SDA','SDA'],['P5 SCL','SCL','SCL']]},
+{t:'Servo buck 6 V',c:'o',p:[['OUT+','V+','VSERVO'],['OUT−','GND','GND']]},
+{t:'C1 1000 µF',p:[['+','V+','VSERVO'],['−','GND','GND']]},
+{t:'Front-left leg',p:[['ABD','CH0','PWM0'],['HIP','CH1','PWM1'],['KNEE','CH2','PWM2']]},
+{t:'Front-right leg',p:[['ABD','CH3','PWM3'],['HIP','CH4','PWM4'],['KNEE','CH5','PWM5']]}],[
+{t:'Rear-left leg',p:[['ABD','CH6','PWM6'],['HIP','CH7','PWM7'],['KNEE','CH8','PWM8']]},
+{t:'Rear-right leg',p:[['ABD','CH9','PWM9'],['HIP','CH10','PWM10'],['KNEE','CH11','PWM11']]},
+{t:'Tail servo',p:[['SIG','CH12','PWM12']]},
+{t:'Head servos',p:[['PAN','CH13','PWM13'],['TILT','CH14','PWM14']]}]);
+sheet('s3','Power bus','o',160,[
+{t:'LiPo 3S + XT60',c:'o',p:[['+','BAT+','BAT+'],['−','GND','GND']]},
+{t:'Fuse 20 A',c:'o',p:[['IN','BAT+','BAT+'],['OUT','BAT_F','BAT_F']]},
+{t:'Kill switch',c:'o',p:[['IN','BAT_F','BAT_F'],['OUT','BAT_SW','BAT_SW']]},
+{t:'Rocker switch',c:'o',p:[['IN','BAT_SW','BAT_SW'],['OUT','VBAT','VBAT']]},
+{t:'Raspberry Pi',c:'p',p:[['P2 5V','V5','V5'],['P6 GND','GND','GND']]},
+{t:'PCA9685 power',c:'p',p:[['V+','VSERVO','VSERVO'],['GND','GND','GND']]},
+{t:'C1 1000 µF',p:[['+','VSERVO','VSERVO'],['−','GND','GND']]}],[
+{t:'12 A buck',c:'o',p:[['IN+','VBAT','VBAT'],['IN−','GND','GND'],['OUT+','VSERVO','VSERVO'],['OUT−','GND','GND']]},
+{t:'XL6009',c:'o',p:[['IN+','VBAT','VBAT'],['IN−','GND','GND'],['OUT+','V5','V5'],['OUT−','GND','GND']]},
+{t:'Voltmeter',p:[['RED','VBAT','VBAT'],['YELLOW','VBAT','VBAT'],['BLACK','GND','GND']]},
+{t:'Divider 4.7k + 1k',p:[['R1 top','VBAT','VBAT'],['R1/R2','VDIV','VDIV'],['R2 end','GND','GND']]},
+{t:'Arduino Nano',c:'p',p:[['A0','VDIV','VDIV'],['GND','GND','GND']]}]);
+</script></body></html>
